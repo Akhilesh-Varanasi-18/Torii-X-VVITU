@@ -604,6 +604,7 @@
 .ann-optional { font-weight: 500; color: var(--vvitu-muted); text-transform: none; }
 
 .ann-field input[type="text"],
+.ann-field input[type="url"],
 .ann-field textarea {
   width: 100%; padding: 10px 13px; border: 1px solid var(--vvitu-border);
   border-radius: var(--vvitu-radius); font-family: var(--vvitu-font-primary);

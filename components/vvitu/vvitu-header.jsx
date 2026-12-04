@@ -7,11 +7,10 @@ const navItems = [
     { label: 'Programs', href: '#programs' },
     { label: 'Courses', href: '#courses' },
     { label: 'Selection Process', href: '#selection-process' },
-    // "Meet Our Team" is switched off for the VVITU launch, so its nav entry is
-    // parked here rather than deleted. Restore it by uncommenting this line *and*
-    // the <Team /> render in components/vvitu/index.jsx — the two have to come
-    // back together, or this link scrolls to a section that isn't mounted.
-    // { label: 'Our Team', href: '#team' },
+    // Any section switched off in Admin → Website is filtered out below
+    // (hiddenSections), so no link ever scrolls to a section that isn't there.
+    { label: 'Events', href: '#events' },
+    { label: 'Our Team', href: '#team' },
     { label: 'Contact Us', href: '#contact' },
 ];
 
@@ -26,7 +25,8 @@ const navItems = [
 const HEADER_HEIGHT = 80;
 const HEADER_HEIGHT_MOBILE = 70;
 
-const VvituHeader = ({ onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, announcementCount = 0 }) => {
+const VvituHeader = ({ onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, announcementCount = 0, hiddenSections = [] }) => {
+    const visibleNav = navItems.filter((item) => !hiddenSections.includes(item.href.substring(1)));
     const [isScrolled, setIsScrolled] = useState(false);
     const [mobileOpen, setMobileOpen] = useState(false);
     const [activeSection, setActiveSection] = useState('');
@@ -128,7 +128,7 @@ const VvituHeader = ({ onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, anno
                     </div>
 
                     <ul className="vvitu-nav">
-                        {navItems.map((item) => (
+                        {visibleNav.map((item) => (
                             <li key={item.href}>
                                 <a
                                     href={item.href}
@@ -210,7 +210,7 @@ const VvituHeader = ({ onOpenRegister, onOpenAnnouncements, onOpenWhatsApp, anno
                     {/* Section links only — Register and Join Community live
                         permanently in the header, so duplicating them here would
                         give the same action two places to live. */}
-                    {navItems.map((item) => (
+                    {visibleNav.map((item) => (
                         <li key={item.href}>
                             <a href={item.href} onClick={(e) => handleNavClick(e, item.href)}>
                                 {item.label}

@@ -1,10 +1,9 @@
 'use client'
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
     BRANCH_GROUPS,
-    REGISTRATION_PROGRAMS,
-    PROGRAM_BY_KEY,
     DEFAULT_PROGRAM_KEY,
+    buildIntakeView,
     FIELD_LIMITS,
     OTHER_BRANCH,
     ADMISSION_TYPES,
@@ -532,7 +531,13 @@ const ShortlistFinder = ({ programKey, onPick }) => {
     );
 };
 
-const RegistrationModal = ({ isOpen, onClose, initialProgramKey }) => {
+// `intakes` — which intakes are open, from Admin → Programs & Courses (the
+// programme's status; see withIntakeStatus in lib/registration-schema.js).
+// The server enforces the same status on submit.
+const RegistrationModal = ({ isOpen, onClose, initialProgramKey, intakes = null }) => {
+    // The intake list as it stands now. Named like the module constants it
+    // replaces so the rest of this component reads unchanged.
+    const { programs: REGISTRATION_PROGRAMS, byKey: PROGRAM_BY_KEY, defaultKey } = useMemo(() => buildIntakeView(intakes), [intakes]);
     const [formData, setFormData] = useState(EMPTY_FORM);
     const [errors, setErrors] = useState({});
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -548,9 +553,9 @@ const RegistrationModal = ({ isOpen, onClose, initialProgramKey }) => {
     // button) whenever the modal opens; otherwise the first open intake.
     useEffect(() => {
         if (!isOpen) return;
-        const key = initialProgramKey && PROGRAM_BY_KEY[initialProgramKey] ? initialProgramKey : DEFAULT_PROGRAM_KEY;
+        const key = initialProgramKey && PROGRAM_BY_KEY[initialProgramKey] ? initialProgramKey : defaultKey;
         setFormData((prev) => ({ ...prev, programKey: key }));
-    }, [isOpen, initialProgramKey]);
+    }, [isOpen, initialProgramKey, PROGRAM_BY_KEY, defaultKey]);
 
     // Reset transient state when the modal closes. The submitted values are
     // cleared too, so reopening starts a fresh registration rather than showing
@@ -570,7 +575,7 @@ const RegistrationModal = ({ isOpen, onClose, initialProgramKey }) => {
 
     if (!isOpen) return null;
 
-    const program = PROGRAM_BY_KEY[formData.programKey] || PROGRAM_BY_KEY[DEFAULT_PROGRAM_KEY];
+    const program = PROGRAM_BY_KEY[formData.programKey] || PROGRAM_BY_KEY[defaultKey];
     const gated = program.eligibility === ROSTER_ELIGIBILITY;
     // The roster has verified who this is, so the fields it owns stop being
     // questions. Read-only, NOT disabled: a disabled input leaves the tab order
@@ -664,7 +669,7 @@ const RegistrationModal = ({ isOpen, onClose, initialProgramKey }) => {
         // re-runs them. A gated student fills in the whole form here (the
         // college's list carries no email, mobile, laptop or marks), so every
         // error is on a field they can actually see and fix.
-        const { values, errors: validationErrors } = validateRegistration(formData);
+        const { values, errors: validationErrors } = validateRegistration(formData, intakes);
         if (Object.keys(validationErrors).length > 0) {
             setErrors(validationErrors);
             setSubmitError('');

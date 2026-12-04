@@ -1,7 +1,9 @@
 'use client';
 import React, { useRef, useState, useEffect } from 'react';
-import { motion, useScroll, useTransform } from 'framer-motion';
-import { SELECTION_STEPS } from './selection-process-data';
+import { AnimatePresence, motion, useScroll, useTransform, useReducedMotion } from 'framer-motion';
+import { SelectionIcon } from './selection-icons';
+import { builtInProcesses } from '../../lib/site-view';
+import { toSiteProcess } from '../../lib/site-schema';
 
 // The selection process, drawn as a funnel rather than a plain timeline.
 //
@@ -28,19 +30,16 @@ import { SELECTION_STEPS } from './selection-process-data';
 //      grows down its left edge. Exactly one stage is ever active.
 //
 // Nothing is scroll-jacked: the page scrolls at the speed the reader chose.
+//
+// Processes come from Admin → Website → Selection Process (`processes`, read
+// on the server; shape in lib/site-schema.js toSiteProcess — stage numbers,
+// funnel tiers and the meta counts are derived there, never typed in). With
+// ONE process the section is exactly the funnel above. With SEVERAL, a cube
+// sits above the funnel: each square face is one process, the cube turns to
+// the next every few seconds and the funnel below follows the face in front
+// (see ProcessCube).
 
-const ico = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.85, strokeLinecap: 'round', strokeLinejoin: 'round' };
-
-const ICONS = {
-    campus: (<svg {...ico}><path d="M3 21h18M5 21V9l7-5 7 5v12" /><path d="M9.5 21v-5h5v5" /><path d="M9.5 12h.01M14.5 12h.01" /></svg>),
-    form: (<svg {...ico}><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8.5 8h7M8.5 12h7M8.5 16h4" /></svg>),
-    monitor: (<svg {...ico}><rect x="2.5" y="4" width="19" height="13" rx="2" /><path d="M8 21h8M12 17v4" /><path d="m10.5 8.5 3.5 2-3.5 2v-4Z" /></svg>),
-    code: (<svg {...ico}><path d="m9 17-5-5 5-5M15 7l5 5-5 5" /><path d="m13 4-2 16" /></svg>),
-    shield: (<svg {...ico}><path d="M12 3 5 6v5.5c0 4.3 2.9 8.2 7 9.5 4.1-1.3 7-5.2 7-9.5V6l-7-3Z" /><path d="m9.3 12 1.9 1.9 3.5-3.6" /></svg>),
-    mic: (<svg {...ico}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" /><path d="M12 18v3M9 21h6" /></svg>),
-    chat: (<svg {...ico}><path d="M20 15a2.5 2.5 0 0 1-2.5 2.5H8L4 21V6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5Z" /><path d="M9 9h6M9 12.5h4" /></svg>),
-    trophy: (<svg {...ico}><path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4.5v1.5A3.5 3.5 0 0 0 8 11M17 6h2.5v1.5A3.5 3.5 0 0 1 16 11" /><path d="M12 14v3M9 21h6l-1-4h-4l-1 4Z" /></svg>)
-};
+// Stage icons live in selection-icons.jsx, shared with the admin's stage editor.
 
 const IconGate = () => (
     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -65,10 +64,161 @@ const wavePath = (period, amp, baseline) => {
 const WAVE_SLOW = wavePath(480, 34, 128);
 const WAVE_FAST = wavePath(360, 22, 158);
 
-const SelectionProcess = () => {
+const FALLBACK = builtInProcesses().map(toSiteProcess);
+
+// ── The cube ────────────────────────────────────────────────────────────────
+//
+// N square faces arranged round a vertical axis (a prism: 2 faces flip like a
+// card, 3 make a triangle, 4 a true cube). Each face is pushed out from the
+// centre by its apothem, (face / 2) / tan(π / N), written as a multiple of the
+// --sp-face size so one number works at every breakpoint.
+//
+// `turn` only ever counts up or down, never wraps, so going from the last
+// process to the first keeps turning the same way instead of spinning back
+// through every face.
+//
+// Auto-turn runs only while the cube is on screen, not hovered or focused,
+// and until the visitor picks a process themselves — after that it is theirs.
+// Under prefers-reduced-motion it never turns by itself and switches without
+// the rotation.
+const TURN_MS = 5200;
+
+function ProcessCube({ processes, active, onPick }) {
+    const n = processes.length;
+    const angle = 360 / n;
+    const depth = n === 2 ? 0.001 : 0.5 / Math.tan(Math.PI / n);
+    const [turn, setTurn] = useState(active);
+    const [paused, setPaused] = useState(false);
+    const [inView, setInView] = useState(false);
+    const [picked, setPicked] = useState(false);
+    const [mounted, setMounted] = useState(false);
+    const prefersReduced = useReducedMotion();
+    const reduce = mounted && prefersReduced;
+    const blockRef = useRef(null);
+
+    useEffect(() => { setMounted(true); }, []);
+
+    // Face in front for the current turn.
+    const front = ((turn % n) + n) % n;
+    useEffect(() => { if (front !== active) onPick(front, false); }, [front]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+        const el = blockRef.current;
+        if (!el) return undefined;
+        const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { threshold: 0.35 });
+        io.observe(el);
+        return () => io.disconnect();
+    }, []);
+
+    const running = mounted && inView && !paused && !picked && !reduce;
+    useEffect(() => {
+        if (!running) return undefined;
+        const t = window.setTimeout(() => setTurn((x) => x + 1), TURN_MS);
+        return () => window.clearTimeout(t);
+    }, [running, turn]);
+
+    // Shortest way round to face i.
+    const goTo = (i) => {
+        setPicked(true);
+        let delta = i - front;
+        if (delta > n / 2) delta -= n;
+        if (delta < -n / 2) delta += n;
+        setTurn((x) => x + delta);
+    };
+
+    const current = processes[front];
+
+    return (
+        <div
+            className={`vvitu-sp-switch${running ? ' is-running' : ''}`}
+            ref={blockRef}
+            onMouseEnter={() => setPaused(true)}
+            onMouseLeave={() => setPaused(false)}
+            onFocus={() => setPaused(true)}
+            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setPaused(false); }}
+        >
+            <div className="vvitu-sp-cube-scene" aria-hidden="true">
+                <div
+                    className={`vvitu-sp-cube${reduce ? ' is-still' : ''}`}
+                    style={{ transform: `translateZ(calc(var(--sp-face) * ${-depth})) rotateY(${-turn * angle}deg)` }}
+                >
+                    {processes.map((p, i) => (
+                        <div
+                            key={p.key}
+                            className={`vvitu-sp-face face-${i % 4}${i === front ? ' is-front' : ''}`}
+                            style={{ transform: `rotateY(${i * angle}deg) translateZ(calc(var(--sp-face) * ${depth}))` }}
+                            onClick={() => goTo(i)}
+                        >
+                            <span className="vvitu-sp-face-top">
+                                <span className="vvitu-sp-face-index">{String(i + 1).padStart(2, '0')}<small>/{String(n).padStart(2, '0')}</small></span>
+                                {p.badge && <span className="vvitu-sp-face-badge">{p.badge}</span>}
+                            </span>
+                            <span className="vvitu-sp-face-body">
+                                <strong>{p.name}</strong>
+                                {p.subtitle && <span>{p.subtitle}</span>}
+                            </span>
+                            <span className="vvitu-sp-face-stats">
+                                <span><b>{p.counts.stages}</b>Stages</span>
+                                {p.counts.rounds > 0 && <span><b>{p.counts.rounds}</b>Rounds</span>}
+                                {p.counts.gates > 0 && <span><b>{p.counts.gates}</b>Gates</span>}
+                            </span>
+                        </div>
+                    ))}
+                </div>
+                <span className="vvitu-sp-cube-shadow" />
+            </div>
+
+            <div className="vvitu-sp-switch-info">
+                <span className="vvitu-sp-switch-eyebrow">{n} selection processes running</span>
+                <AnimatePresence mode="wait" initial={false}>
+                    <motion.div
+                        key={current.key}
+                        className="vvitu-sp-switch-current"
+                        initial={reduce ? false : { opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={reduce ? undefined : { opacity: 0, y: -8 }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        aria-live="polite"
+                    >
+                        <h3>{current.name}{current.badge && <span className="vvitu-sp-face-badge">{current.badge}</span>}</h3>
+                        {current.subtitle && <p className="vvitu-sp-switch-sub">{current.subtitle}</p>}
+                        {current.intro && <p className="vvitu-sp-switch-intro">{current.intro}</p>}
+                    </motion.div>
+                </AnimatePresence>
+                <div className="vvitu-sp-switch-tabs" role="tablist" aria-label="Selection processes">
+                    {processes.map((p, i) => (
+                        <button
+                            key={p.key}
+                            type="button"
+                            role="tab"
+                            aria-selected={i === front}
+                            className={i === front ? 'is-active' : ''}
+                            onClick={() => goTo(i)}
+                        >
+                            <span className="vvitu-sp-switch-tab-num">{String(i + 1).padStart(2, '0')}</span>
+                            <span className="vvitu-sp-switch-tab-name">{p.name}</span>
+                            {/* Fills over TURN_MS while the cube is turning by itself. */}
+                            {i === front && running && <span key={turn} className="vvitu-sp-switch-progress" style={{ animationDuration: `${TURN_MS}ms` }} />}
+                        </button>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+const SelectionProcess = ({ processes }) => {
+    const list = processes?.length ? processes : FALLBACK;
+    const [active, setActive] = useState(0);
+    const process = list[active] || list[0];
+    const steps = process.steps;
+    const multi = list.length > 1;
+
     const sectionRef = useRef(null);
     const railRef = useRef(null);
     const rowRefs = useRef([]);
+    // A shorter process leaves stale refs behind; trim to this one's stages.
+    rowRefs.current.length = steps.length;
 
     // Which stage is currently nearest the middle of the screen. -1 until the
     // first measurement, which is also what the server renders — so hydration
@@ -197,21 +347,41 @@ const SelectionProcess = () => {
             <div className="vvitu-sp-container">
                 <div className="vvitu-section-title">
                     <h2>Selection <span>Process</span></h2>
-                    <p>
-                        Eight stages from the orientation to the final list — three of them
-                        narrow the field. Here is exactly what each one asks of you.
-                    </p>
+                    {!multi && process.intro && <p>{process.intro}</p>}
                 </div>
+
+                {multi && (
+                    <ProcessCube
+                        processes={list}
+                        active={active}
+                        onPick={(i) => { setActive(i); setActiveIdx(-1); }}
+                    />
+                )}
 
                 <div className="vvitu-sp-meta" role="list">
-                    <span role="listitem"><strong>8</strong> Stages</span>
-                    <i aria-hidden="true" />
-                    <span role="listitem"><strong>3</strong> Assessment Rounds</span>
-                    <i aria-hidden="true" />
-                    <span role="listitem"><strong>3</strong> Shortlisting Gates</span>
+                    <span role="listitem"><strong>{process.counts.stages}</strong> {process.counts.stages === 1 ? 'Stage' : 'Stages'}</span>
+                    {process.counts.rounds > 0 && (<>
+                        <i aria-hidden="true" />
+                        <span role="listitem"><strong>{process.counts.rounds}</strong> Assessment {process.counts.rounds === 1 ? 'Round' : 'Rounds'}</span>
+                    </>)}
+                    {process.counts.gates > 0 && (<>
+                        <i aria-hidden="true" />
+                        <span role="listitem"><strong>{process.counts.gates}</strong> Shortlisting {process.counts.gates === 1 ? 'Gate' : 'Gates'}</span>
+                    </>)}
                 </div>
 
-                <div className="vvitu-sp-rail" ref={railRef}>
+                {/* useScroll binds to railRef once, so the ref sits on this stable
+                    wrapper; the rail inside remounts when the process changes. */}
+                <div className="vvitu-sp-rail-wrap" ref={railRef}>
+                <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                    key={process.key}
+                    className="vvitu-sp-rail"
+                    initial={{ opacity: 0, y: 24 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -12 }}
+                    transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                >
                     {/* The funnel itself: a tapering wash behind the cards. Purely
                         decorative — the narrowing is also carried by the card insets,
                         so nothing is lost if this does not paint. */}
@@ -227,12 +397,13 @@ const SelectionProcess = () => {
                     </div>
 
                     <ol className="vvitu-sp-list">
-                        {SELECTION_STEPS.map((s, i) => (
+                        {steps.map((s, i) => (
                             <li
                                 key={s.id}
                                 className={[
                                     'vvitu-sp-item',
                                     `tier-${s.tier}`,
+                                    s.gate ? 'has-gate' : '',
                                     s.accent ? 'is-accent' : '',
                                     s.isFinal ? 'is-final' : '',
                                     activeIdx === i ? 'is-inview' : ''
@@ -252,7 +423,7 @@ const SelectionProcess = () => {
                                     viewport={{ once: true, amount: 0.25 }}
                                 >
                                     <span className="vvitu-sp-node" aria-hidden="true">
-                                        <span className="vvitu-sp-node-icon">{ICONS[s.icon]}</span>
+                                        <span className="vvitu-sp-node-icon"><SelectionIcon icon={s.icon} /></span>
                                         <span className="vvitu-sp-node-step">{s.step}</span>
                                     </span>
 
@@ -267,8 +438,8 @@ const SelectionProcess = () => {
 
                                         {s.badges && (
                                             <ul className="vvitu-sp-badges">
-                                                {s.badges.map((b) => (
-                                                    <li key={b.label} className={b.tone ? `is-${b.tone}` : undefined}>
+                                                {s.badges.map((b, j) => (
+                                                    <li key={`${b.label}-${j}`} className={b.tone ? `is-${b.tone}` : undefined}>
                                                         <small>{b.label}</small>
                                                         <strong>{b.value}</strong>
                                                     </li>
@@ -315,6 +486,8 @@ const SelectionProcess = () => {
                             </li>
                         ))}
                     </ol>
+                </motion.div>
+                </AnimatePresence>
                 </div>
             </div>
         </section>

@@ -5,16 +5,26 @@ import WhoWeAre from './who-we-are';
 import Programs from './programs';
 import Courses from './courses';
 import SelectionProcess from './selection-process';
-// "Meet Our Team" is switched off for the VVITU launch — team.jsx and
-// team-data.js are untouched and the portfolio pages under public/portfolios/
-// are still served. See the restore note at the <Team /> render below.
-// import Team from './team';
+// "Moments That Define Us" and "Meet Our Team" were ported from the NGI ×
+// ToriiMinds site. Both are managed from the admin panel (Admin → Events,
+// Admin → Team) and stored in MongoDB.
+import Events from './events';
+import Team from './team';
 import VvituFooter from './vvitu-footer';
 import RegistrationModal from './registration-modal';
 import AnnouncementModal from './announcement-modal';
 import WhatsAppCommunityModal from './whatsapp-community-modal';
 
-const VvituMain = () => {
+// `catalog` — programmes, course cards and intake status from Admin →
+// Programs & Courses, read on the server by app/page.jsx (lib/catalog-view.js
+// toSiteCatalog has the shape).
+// `site` — Admin → Website: `hidden` section keys, the `hero` (Who We Are) and
+// the visible selection `processes` (lib/site-view.js toSiteContent). A hidden
+// section is not rendered at all, and the header and footer drop its link, so
+// nothing on the page points at a section that is not there.
+const VvituMain = ({ catalog, site }) => {
+    const hidden = new Set(site?.hidden || []);
+    const shows = (key) => !hidden.has(key);
     const [isRegisterOpen, setIsRegisterOpen] = useState(false);
     // Which intake the form should open on. A program card passes its key; the
     // header / hero buttons pass nothing (or a click event) and get the default.
@@ -92,21 +102,28 @@ const VvituMain = () => {
                 onOpenAnnouncements={handleOpenAnnouncement}
                 onOpenWhatsApp={handleOpenWhatsApp}
                 announcementCount={announcement ? 1 : 0}
+                hiddenSections={site?.hidden}
             />
-            <WhoWeAre onOpenRegister={handleOpenRegister} />
-            <Programs onOpenRegister={handleOpenRegister} />
-            <Courses onOpenRegister={handleOpenRegister} />
-            <SelectionProcess />
-            {/* MEET OUR TEAM — disabled for the VVITU launch.
-                To restore, uncomment all four of these together, or the nav
-                links will point at a section that isn't on the page:
-                  1. the `import Team` above
-                  2. this <Team /> render
-                  3. the 'Our Team' entry in navItems (components/vvitu/vvitu-header.jsx)
-                  4. the 'Team' entry in navLinks (components/vvitu/vvitu-footer.jsx) */}
-            {/* <Team /> */}
+            {shows('who-we-are') && <WhoWeAre hero={site?.hero} hiddenSections={site?.hidden} onOpenRegister={handleOpenRegister} />}
+            {shows('programs') && <Programs programs={catalog.programs} onOpenRegister={handleOpenRegister} />}
+            {shows('courses') && (
+                <Courses
+                    cards={catalog.courseCards}
+                    programs={catalog.programs}
+                    coursesByKey={catalog.coursesByKey}
+                    onOpenRegister={handleOpenRegister}
+                />
+            )}
+            {shows('selection-process') && <SelectionProcess processes={site?.processes} />}
+            {/* Every section has an entry in navItems
+                (components/vvitu/vvitu-header.jsx) and navLinks
+                (components/vvitu/vvitu-footer.jsx); both filter on
+                hiddenSections. Removing a section from the code means removing
+                its two nav entries in the same change. */}
+            {shows('events') && <Events />}
+            {shows('team') && <Team />}
             <div id="contact">
-                <VvituFooter />
+                <VvituFooter hiddenSections={site?.hidden} />
             </div>
 
             {/* Student Registration Modal Pop-up */}
@@ -114,6 +131,7 @@ const VvituMain = () => {
                 isOpen={isRegisterOpen}
                 onClose={handleCloseRegister}
                 initialProgramKey={registerProgram}
+                intakes={catalog.intakes}
             />
 
             {/* Announcement Pop-up (auto-opens once; reopen via header bell) */}

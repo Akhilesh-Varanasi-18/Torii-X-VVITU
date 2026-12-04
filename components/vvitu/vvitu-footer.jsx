@@ -1,7 +1,7 @@
 'use client';
 import React from 'react';
 
-const VvituFooter = () => {
+const VvituFooter = ({ hiddenSections = [] }) => {
   const scrollToTop = (e) => {
     e.preventDefault();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -12,9 +12,8 @@ const VvituFooter = () => {
     { label: 'Programs', href: '#programs' },
     { label: 'Courses', href: '#courses' },
     { label: 'Selection Process', href: '#selection-process' },
-    // Parked while "Meet Our Team" is disabled — restore alongside the
-    // <Team /> render in components/vvitu/index.jsx.
-    // { label: 'Team', href: '#team' },
+    { label: 'Events', href: '#events' },
+    { label: 'Team', href: '#team' },
   ];
 
   return (
@@ -150,7 +149,7 @@ const VvituFooter = () => {
           </div>
 
           <div className="vvitu-footer-nav-links">
-            {navLinks.map((link) => (
+            {navLinks.filter((link) => !hiddenSections.includes(link.href.substring(1))).map((link) => (
               <a
                 key={link.href}
                 href={link.href}

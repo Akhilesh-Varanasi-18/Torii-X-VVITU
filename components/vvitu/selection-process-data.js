@@ -1,5 +1,12 @@
 // =========================================================================
-// ToriiMinds x VVITU — AI Ready Engineers selection process
+// ToriiMinds x VVITU — AI Ready Engineers selection process (SEED + FALLBACK)
+// =========================================================================
+//
+// Since 2026-12-01 selection processes are edited in Admin → Website →
+// Selection Process (MongoDB `vvitu_selection_processes`). This list is copied
+// in once as the "AI Ready Engineers" process and is what the site shows if
+// the database cannot be read. `step` and `tier` below are ignored there —
+// both are derived from position and gates (lib/site-schema.js toSiteProcess).
 // =========================================================================
 //
 // The eight stages a student passes through, in order. The schedule was

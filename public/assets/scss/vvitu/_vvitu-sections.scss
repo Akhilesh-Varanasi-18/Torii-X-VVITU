@@ -3289,6 +3289,7 @@
 }
 
 .vvitu-team-right-info {
+  min-width: 0; // let the scrolling avatar row shrink instead of widening the grid column
   padding: 26px 30px 18px;
   display: flex;
   flex-direction: column;
@@ -3698,11 +3699,33 @@
   }
 }
 
+// One scrolling row (not wrapped) so 15 pills don't eat into the highlights in
+// the fixed-height card. The row fades out at both edges to hint at more.
+// (The mask gradient's black is an alpha channel, not a visible colour.)
 .vvitu-team-avatars-nav {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+  // Room for the active pill's glow inside the scroll box, cancelled by the
+  // negative margin so the row sits exactly where the original wrapped row did.
+  padding: 6px 2px;
+  margin: -6px 0;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, var(--vvitu-black) 18px, var(--vvitu-black) calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, var(--vvitu-black) 18px, var(--vvitu-black) calc(100% - 28px), transparent 100%);
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  > * {
+    scroll-snap-align: center;
+  }
 }
 
 .vvitu-team-avatar-thumb-btn {
@@ -8278,16 +8301,12 @@
 }
 
 // A little extra air before each gate, so the narrowing reads as a beat.
-.vvitu-sp-item.tier-1,
-.vvitu-sp-item.tier-2 { margin-top: 38px; }
-
-#selection-process .vvitu-sp-item.tier-3:nth-of-type(7) { margin-top: 38px; }
+// Keyed on the gate itself (.has-gate), not on tier or position: stages are
+// edited in Admin → Website, so "the 7th item" no longer means anything.
+.vvitu-sp-item.has-gate { margin-top: 38px; }
 
 @media (max-width: 767px) {
-  .vvitu-sp-item.tier-1,
-  .vvitu-sp-item.tier-2 { margin-top: 28px; }
-
-  #selection-process .vvitu-sp-item.tier-3:nth-of-type(7) { margin-top: 28px; }
+  .vvitu-sp-item.has-gate { margin-top: 28px; }
 }
 
 // ===============================================================
@@ -10290,4 +10309,490 @@
 
   small,
   strong { color: var(--vvitu-danger-strong); }
+}
+
+// ---------------------------------------------------------------
+// Team: empty state (no member published in Admin → Team yet).
+// The pending box holds the same height while /api/team answers,
+// so the footer doesn't jump when the empty state or spotlight lands.
+// Qualified with .vvitu-team (§8.4b) so the nested team rules above
+// can't outrank these.
+// ---------------------------------------------------------------
+.vvitu-team .vvitu-team-pending { min-height: 236px; }
+
+.vvitu-team .vvitu-team-empty {
+  max-width: 560px;
+  min-height: 236px;
+  margin: 0 auto;
+  padding: 36px 32px 34px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  background: var(--vvitu-white);
+  border: 1px dashed var(--vvitu-border);
+  border-radius: 22px;
+  box-shadow: var(--vvitu-shadow-neutral);
+
+  h3 {
+    margin: 16px 0 8px;
+    font-family: var(--vvitu-font-heading);
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--vvitu-body-alt);
+  }
+
+  @media (max-width: 575px) {
+    padding: 30px 20px 28px;
+    border-radius: 18px;
+
+    h3 { font-size: 18px; }
+    p { font-size: 13.5px; }
+  }
+}
+
+.vvitu-team .vvitu-team-empty-icon {
+  width: 56px;
+  height: 56px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16px;
+  color: var(--vvitu-primary);
+  background: var(--vvitu-bg-coral-tint);
+}
+
+// ---------------------------------------------------------------
+// Catalogue icons: an uploaded logo (Admin → Programs & Courses) in
+// place of a built-in line icon — on a course card and in the
+// syllabus header. Same box as the SVG it replaces; never cropped.
+// ---------------------------------------------------------------
+.vvitu-catalog-icon-img {
+  display: block;
+  object-fit: contain;
+}
+
+// ---------------------------------------------------------------
+// Hero: rotating "Your Gateway to …" phrase
+// Ported unchanged from the NGI × ToriiMinds hero (2026-12-01). The phrases
+// are edited in Admin → Website → Who We Are; one phrase renders as a plain
+// gradient <span> and none of this applies.
+// ---------------------------------------------------------------
+.sr-only {
+  position: absolute !important;
+  width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+// Qualified to (0,4,1) on purpose: the base `h1 span` gradient rule above is
+// (0,2,2) and would otherwise paint the whole rotator cell (§8.4b).
+.vvitu-hero .vvitu-hero-content h1 .vvitu-hero-rotator {
+  // A one-cell grid: the invisible sizers reserve the longest phrase's box and
+  // the visible phrase slides through the same cell, clipped top and bottom.
+  display: grid;
+  overflow: hidden;
+  padding-bottom: 0.08em; // room for descenders (g, y)
+  margin-bottom: -0.08em;
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  color: var(--vvitu-heading);
+}
+
+.vvitu-hero .vvitu-hero-content h1 .vvitu-hero-rotator-sizer,
+.vvitu-hero .vvitu-hero-content h1 .vvitu-hero-rotator-word {
+  grid-area: 1 / 1;
+}
+
+.vvitu-hero .vvitu-hero-content h1 .vvitu-hero-rotator-sizer {
+  visibility: hidden;
+  background: none;
+}
+
+.vvitu-hero .vvitu-hero-content h1 .vvitu-hero-rotator-word {
+  display: block;
+  align-self: end;
+  will-change: transform, opacity;
+  background: var(--vvitu-gradient-primary);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+// Four stats (the admin allows up to four): a 2 × 2 grid on phones so nothing
+// is squeezed. Three or fewer keep the single row.
+@media (max-width: 575px) {
+  .vvitu-hero-stats.is-count-4 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+
+    .vvitu-hero-stat-divider { display: none; }
+  }
+}
+
+// ---------------------------------------------------------------
+// Selection Process: several processes → the turning cube
+// (selection-process.jsx ProcessCube). Rendered only when Admin → Website has
+// more than one process switched on; with one, none of this is on the page.
+// Every selector is qualified under .vvitu-sp (§8.4b).
+// ---------------------------------------------------------------
+.vvitu-sp .vvitu-sp-switch {
+  --sp-face: 248px;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 56px;
+  max-width: 920px;
+  margin: 8px auto 40px;
+  padding: 34px 40px;
+  // White card with the warm hairline — the same family as the stage cards
+  // below, rather than the cold slate glass.
+  background: var(--vvitu-white);
+  border: 1px solid var(--vvitu-border-coral);
+  border-radius: var(--vvitu-radius-big);
+  box-shadow: var(--vvitu-shadow-card);
+
+  @media (max-width: 991px) {
+    gap: 36px;
+    padding: 28px 28px;
+  }
+
+  @media (max-width: 767px) {
+    --sp-face: 200px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: 26px;
+    margin-bottom: 30px;
+    padding: 30px 18px 22px;
+    text-align: center;
+  }
+
+  @media (max-width: 380px) {
+    --sp-face: 176px;
+  }
+}
+
+.vvitu-sp .vvitu-sp-cube-scene {
+  position: relative;
+  width: var(--sp-face);
+  height: var(--sp-face);
+  perspective: 1100px;
+  // Leave room for the side faces that swing out past the square.
+  margin: 0 calc(var(--sp-face) * 0.12);
+}
+
+.vvitu-sp .vvitu-sp-cube {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transition: transform 1.05s cubic-bezier(0.65, 0, 0.35, 1);
+
+  &.is-still { transition: none; }
+}
+
+.vvitu-sp .vvitu-sp-face {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 20px 18px;
+  color: var(--vvitu-white);
+  text-align: left;
+  border-radius: 26px;
+  background: var(--vvitu-gradient-primary);
+  box-shadow: var(--vvitu-shadow-coral-glow);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  cursor: pointer;
+  overflow: hidden;
+  user-select: none;
+
+  // A soft sheen across the top-left of every face.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: -40% 30% 45% -40%;
+    background: radial-gradient(circle, var(--vvitu-glass-sheen) 0%, transparent 70%);
+    opacity: 0.22;
+    pointer-events: none;
+  }
+
+  &.face-1 { background: linear-gradient(135deg, var(--vvitu-secondary) 0%, var(--vvitu-primary) 100%); }
+  &.face-2 { background: linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%); }
+  &.face-3 { background: linear-gradient(135deg, var(--vvitu-heading-alt) 0%, var(--vvitu-heading) 100%); }
+
+  @media (max-width: 767px) {
+    padding: 16px 16px 14px;
+    border-radius: 22px;
+  }
+}
+
+.vvitu-sp .vvitu-sp-face-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vvitu-sp .vvitu-sp-face-index {
+  font-family: var(--vvitu-font-heading);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+
+  small {
+    font-size: 11px;
+    opacity: 0.72;
+    margin-left: 2px;
+  }
+}
+
+.vvitu-sp .vvitu-sp-face-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--vvitu-primary);
+  background: var(--vvitu-white);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.vvitu-sp .vvitu-sp-face-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  strong {
+    font-family: var(--vvitu-font-heading);
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.12;
+    letter-spacing: -0.01em;
+
+    @media (max-width: 767px) { font-size: 20px; }
+  }
+
+  span {
+    font-size: 12.5px;
+    font-weight: 500;
+    opacity: 0.9;
+  }
+}
+
+.vvitu-sp .vvitu-sp-face-stats {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vvitu-glass-border);
+
+  span {
+    display: flex;
+    flex-direction: column;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    opacity: 0.88;
+  }
+
+  b {
+    font-family: var(--vvitu-font-heading);
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: 0;
+    line-height: 1.1;
+  }
+}
+
+.vvitu-sp .vvitu-sp-cube-shadow {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  bottom: -26px;
+  height: 18px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--vvitu-border-strong), transparent);
+  opacity: 0.8;
+}
+
+.vvitu-sp .vvitu-sp-switch-info {
+  min-width: 0;
+  width: 100%;
+}
+
+.vvitu-sp .vvitu-sp-switch-eyebrow {
+  display: inline-block;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--vvitu-primary);
+}
+
+.vvitu-sp .vvitu-sp-switch-current {
+  min-height: 118px;
+
+  h3 {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 4px;
+    font-family: var(--vvitu-font-heading);
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--vvitu-heading);
+
+    .vvitu-sp-face-badge {
+      color: var(--vvitu-white);
+      background: var(--vvitu-primary);
+    }
+  }
+
+  @media (max-width: 767px) {
+    min-height: 0;
+
+    h3 {
+      justify-content: center;
+      font-size: 21px;
+    }
+  }
+}
+
+.vvitu-sp .vvitu-sp-switch-sub {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vvitu-body-alt);
+}
+
+.vvitu-sp .vvitu-sp-switch-intro {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--vvitu-body);
+
+  @media (max-width: 767px) { font-size: 13.5px; }
+}
+
+.vvitu-sp .vvitu-sp-switch-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+
+  @media (max-width: 767px) {
+    // One scrolling row on phones instead of several wrapped lines.
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+    margin-left: -4px;
+    margin-right: -4px;
+    padding-left: 4px;
+    padding-right: 4px;
+
+    &::-webkit-scrollbar { display: none; }
+  }
+
+  button {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 0 auto;
+    max-width: 240px;
+    padding: 8px 14px 8px 8px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--vvitu-body);
+    background: var(--vvitu-white);
+    border: 1px solid var(--vvitu-border);
+    border-radius: 12px;
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color var(--vvitu-transition), color var(--vvitu-transition), box-shadow var(--vvitu-transition);
+
+    &:hover { border-color: var(--vvitu-border-coral); color: var(--vvitu-heading); }
+
+    &:focus-visible {
+      outline: 2px solid var(--vvitu-primary);
+      outline-offset: 2px;
+    }
+
+    &.is-active {
+      color: var(--vvitu-heading);
+      border-color: var(--vvitu-primary);
+      box-shadow: var(--vvitu-shadow-neutral);
+
+      .vvitu-sp-switch-tab-num {
+        color: var(--vvitu-white);
+        background: var(--vvitu-gradient-primary);
+      }
+    }
+  }
+}
+
+.vvitu-sp .vvitu-sp-switch-tab-num {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--vvitu-primary);
+  background: var(--vvitu-bg-coral-tint);
+  // The square motif of the cube, small.
+  border-radius: 8px;
+}
+
+.vvitu-sp .vvitu-sp-switch-tab-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+// The time left before the cube turns, as a bar along the active tab.
+.vvitu-sp .vvitu-sp-switch-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: var(--vvitu-gradient-primary);
+  transform-origin: left center;
+  animation-name: vvitu-sp-switch-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes vvitu-sp-switch-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vvitu-sp .vvitu-sp-cube { transition: none; }
+  .vvitu-sp .vvitu-sp-switch-progress { display: none; }
 }

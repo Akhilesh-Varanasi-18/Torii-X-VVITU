@@ -14,11 +14,89 @@ every house rule below are identical; `srkr` was renamed to `vvitu` throughout
 prefix). Keep the two projects in sync in spirit, but they are **separate deployments
 against separate databases** — see §3.
 
-### Switched off for the VVITU launch
+### Ported from the NGI × ToriiMinds site (2026-11-28)
 
-| What | How it is off | How to restore |
+Two sections came across from the sibling NGI project (same SRKR lineage,
+`ngi` → `vvitu`). The NGI colleges orbit was deliberately **not** ported.
+
+| What | Where | Notes |
 |---|---|---|
-| **"Meet Our Team"** | `<Team />` commented out in `components/vvitu/index.jsx`, plus its nav entry in the header and its footer link. `team.jsx`, `team-data.js` and `public/portfolios/` are untouched. | The comment block at the `<Team />` render |
+| **Events — "Moments That Define Us"** | `components/vvitu/events.jsx`, `events-data.js`, `_vvitu-events.scss`; admin in Admin → Website → Moments That Define Us (`components/vvitu/admin/events-manager.jsx`); `lib/event-schema.js` (shared validation), `lib/events-store.js` (server-only) | **Ships with no built-in events.** NGI's eleven were NGI-campus events (copy and photos), so they were neither renamed nor carried over — see the note in `events-data.js`. With nothing published the section shows an empty state rather than disappearing, because the header and footer link to `#events`. |
+| **"Meet Our Team"** (restored, admin-managed — identical to NGI's Team module, commit `c773e13` there) | `team.jsx`, `team-data.js`; admin in Admin → Website → Meet the Team (`components/vvitu/admin/team-manager.jsx`); `lib/team-schema.js` (shared validation), `lib/team-store.js` (server-only) | Same code as NGI: built-in members in `team-data.js` are copied into MongoDB once and the site reads `/api/team`. **VVITU's built-in list is empty** (the old team, its photos and `public/portfolios/` were deleted), so the whole team is entered in Admin → Website → Meet the Team. Two VVITU-only differences, both commented in the code: `team.jsx` has an empty state (NGI always has a fallback team), and uploaded portfolio pages are served inside a CSP `sandbox` with a localStorage shim. |
+
+Each section has a header nav entry and a footer link; removing a section means
+removing both in the same change.
+
+### Programme & course catalogue (admin-managed since 2026-11-30)
+
+"Programs We Offer", "Courses We Offer" and every syllabus come from MongoDB
+(`vvitu_catalog_programs`, `vvitu_catalog_courses`, `vvitu_catalog_images`), edited in
+**Admin → Website → Programs We Offer / Courses We Offer** (two tabs; until 2026-12-01 a separate Programs & Courses module). `app/page.jsx` reads the
+catalogue on the server (`getSiteCatalog()`, `revalidate = 60`, and every admin save calls
+`revalidatePath('/')`), and falls back to the catalogue written in code if the database is
+unreachable — so `programs-data.js` / `courses-data.js` are the seed and the fallback, no
+longer the place to edit.
+
+- **Shapes**: `lib/catalog-schema.js` (pure: limits, validation, accent palette, statuses,
+  the Modules-sheet parser). `lib/catalog-view.js` (pure) converts records into the exact
+  objects `programs.jsx` / `courses.jsx` / `program-detail-modal.jsx` were written against.
+  Module numbers, topic counts and "N Modules" are derived, never stored.
+- **Seeding**: like Events/Team — each built-in record is copied in once
+  (`vvitu_settings` doc `catalog-builtins`); one deleted in the admin never returns.
+- **Course cards open their own syllabus by course key**, not by a position in the
+  programme's course list (the old `courseIndex`, which silently opened the wrong
+  syllabus whenever a list changed).
+- **Excel**: `lib/catalog-sheet.js` — a course round-trips through an .xlsx (Course,
+  Lists, Roadmap, Modules sheets). Import fills the form; nothing saves until Save.
+- **Not editable in the admin**: Moon Coder's weekly contest timeline (`contest`) — it is
+  carried through untouched — and the What We Offer content (`what-we-offer-data.js`;
+  the admin only toggles whether a programme shows the gift).
+- Verified 2026-11-30: the database-rendered site matched a pre-change capture of every
+  programme card, course card and syllabus text exactly.
+
+### Website — sections, Who We Are, selection processes (admin-managed since 2026-12-01)
+
+**Admin → Website** (`/admin/website`, `components/vvitu/admin/website/*`) holds every
+home-page section as a tab, **in page order**: Sections, Who We Are, Programs We Offer,
+Courses We Offer, Selection Process, Moments That Define Us, Meet the Team (`WEBSITE_TABS`
+in `website-page.jsx`). Events, Team and Programs & Courses were separate rail modules
+until 2026-12-01; their editors are unchanged, only re-homed, and their old URLs redirect.
+Adding a home-page section means adding it to `SITE_SECTIONS` (lib/site-schema.js) *and*
+`WEBSITE_TABS`, in the same position. The three Website-native tabs:
+
+- **Sections** — switch any landing-page section off (Who We Are, Programs, Courses,
+  Selection Process, Events, Team). A hidden section is not rendered, and the header,
+  footer and hero buttons drop every link to it (`hiddenSections` props). Stored in
+  `vvitu_settings` `site-sections` `{ hidden: [...] }`.
+- **Who We Are** — the hero as one document (`vvitu_settings` `site-hero`): first line,
+  the **rolling highlighted phrases** (ported from NGI's hero — same 3s timing and
+  easing; one phrase stays still), paragraph, up to 2 buttons, up to 4 stats (4 → 2×2
+  on phones), and the gallery slides (upload, title, caption, show/hide, order).
+  Gallery uploads share the catalogue's picture store (`vvitu_catalog_images`), so
+  `releaseImages()` in `lib/catalog-store.js` also checks the hero before deleting.
+- **Selection Process** — any number of processes (`vvitu_selection_processes`), each an
+  ordered list of stages (title, kicker, icon, details/badges, description, chips, note,
+  channels, outcome, "assessment round", "final stage", and an optional **shortlisting
+  gate**). Stage numbers, funnel tiers (gates so far, max 3) and the "N Stages · N Rounds ·
+  N Gates" row are **derived** in `toSiteProcess()` — never stored. One visible process
+  renders exactly as the old funnel; **two or more** add a turning cube above it
+  (`ProcessCube` in `selection-process.jsx`): one square face per process, turning every
+  5.2s while on screen, paused on hover, stopped once the visitor picks a tab; the funnel
+  follows the front face. With none visible the section and its links disappear.
+
+Files: `lib/site-schema.js` (pure: limits, validation, `toSiteProcess`), `lib/site-view.js`
+(pure: built-ins, merge, site shape), `lib/site-store.js` (server), `lib/site-admin.js`.
+`who-we-are-data.js` and `selection-process-data.js` are now only the **seed and the
+fallback** (the built-in process is copied in once, like the catalogue). `app/page.jsx`
+reads `getSiteContent()` on the server next to the catalogue; it never throws.
+Verified 2026-12-01 end to end against a production build (`scratchpad` e2e script):
+built-in content renders as before (14 slides, 8 stages, same tiers), and every edit,
+hide, reorder, upload, validation error and cleanup path.
+
+**Fonts.** The site uses exactly NGI's typography (Plus Jakarta Sans body, Outfit
+headings, via `next/font` variables). If the site ever renders in Times, the font
+class hashes in the HTML and the CSS disagree — a stale `.next` from mixing `next dev`
+and `next build` in the same folder. Stop the dev server, delete `.next`, restart.
 
 ### The admin panel is LIVE (restored 2026-10-26)
 
@@ -55,12 +133,11 @@ The replica copied SRKR's content wholesale. What remains wrong for VVITU, with
    SRKR's: campus shots and parts of the hero gallery. Already handled: the MOU
    signing slide is commented out (it was SRKR's signing), and the AI partners
    slide was replaced with VVITU's own.
-3. **Syllabus copy** (`components/vvitu/programs-data.js`) — the module text is
-   still SRKR's wording, pending VVITU's revisions. The *structure* is correct:
-   AI Ready is the only open intake, its five courses are set, and the
-   AI-integration content was stripped out.
-4. **Team members** (`components/vvitu/team-data.js`) — only matters if the Team
-   section is ever restored.
+3. **Syllabus copy** — still SRKR's wording, pending VVITU's revisions. Since
+   2026-11-30 it is edited in **Admin → Website → Courses We Offer** (copied once from
+   `components/vvitu/programs-data.js` + `courses-data.js`, which are now only the
+   seed and the fallback) — see "Programme & course catalogue" below.
+4. ~~Team members~~ — resolved: the team is now entered in Admin → Team.
 
 **Done since this list was written:** the B.Tech branch list is now VVITU's six
 departments with an `OTHER_BRANCH` free-text fallback, so no VVITU student is
@@ -226,7 +303,8 @@ program (`skillup-coder`) on first read so historical uploads are never orphaned
 │   ├── courses.jsx                   # 8 course cards across the programs
 │   ├── team.jsx / team-data.js       # 6 team members, photos, portfolio links
 │   ├── certifications.jsx            # ⚠️ ORPHANED — not imported anywhere (§10)
-│   ├── team.jsx                      # ⚠️ Rendered nowhere right now — see §0
+│   ├── events.jsx / events-data.js   # Events carousel + detail view (data mostly from Admin → Events)
+│   ├── team.jsx                      # Team spotlight — members come from Admin → Team (GET /api/team)
 │   ├── vvitu-footer.jsx
 │   ├── registration-modal.jsx        # ⭐ 1215 lines — the whole registration flow
 │   ├── announcement-modal.jsx        # Auto-opening poster pop-up
@@ -261,7 +339,7 @@ and `*.csv` wholesale — **keep it that way and never commit one.**
 
 ## 5. Pages and endpoints
 
-### Pages — 5
+### Pages — 8
 
 | Route | File | What it is |
 |---|---|---|
@@ -270,11 +348,13 @@ and `*.csv` wholesale — **keep it that way and never commit one.**
 | `/admin/analytics` | `app/admin/analytics/page.jsx` | **Registrations analytics** — KPIs, the academics block (CGPA, diploma CGPA, backlogs, admission route), charts by program/branch/gender/residence/laptop, recent table, Excel export. |
 | `/admin/coding-profiles` | `app/admin/coding-profiles/page.jsx` | **Coding profiles** — leaderboard + analytics over LeetCode / CodeChef / HackerRank / GeeksforGeeks captures. Starts with an empty catalogue; create a program with the wizard. |
 | `/admin/announcements` | `app/admin/announcements/page.jsx` | **Announcements** — upload/publish the home-page poster pop-up. |
+| `/admin/website` | `app/admin/website/page.jsx` | **Website** — every home-page section, as tabs in page order: Sections (show/hide any section and its links) · Who We Are · Programs We Offer · Courses We Offer · Selection Process · Moments That Define Us (events) · Meet the Team. `?tab=hero\|programs\|courses\|processes\|events\|team` opens one directly. Tabs are icons whose name slides out of the icon on hover/focus and stays out on the open tab. See §0. |
+| ~~`/admin/catalog`~~ · ~~`/admin/team`~~ · ~~`/admin/events`~~ | — | **Retired 2026-12-01** — now tabs of `/admin/website` (`?tab=programs`, `courses`, `events`, `team`); the old addresses redirect there (`next.config.js`, 307). Programs: cards, status = registration switch, show/hide, banner/icon, courses inside, order. Courses: syllabus, roadmap, modules, card, Excel template. Team: members, photo, optional portfolio `.html` (up to 40MB). Events: 4–6 photos each, uploaded one per request. |
 
 `/dashboard*` permanently redirects to `/admin*` (`next.config.js`) because the panel
 used to live there and bookmarks still exist.
 
-### API — 16
+### API
 
 Every one is `runtime = 'nodejs'` and `dynamic = 'force-dynamic'`. Nothing is cached or
 prerendered — these all read live data.
@@ -287,9 +367,16 @@ prerendered — these all read live data.
 | `/api/register/lookup` | `GET` | Type-ahead over the eligibility roster (roster-gated intakes only). Returns name/roll/branch/batch — **never contact details**. |
 | `/api/announcements/active` | `GET` | The currently published announcement, if any. |
 | `/api/announcements/image/[id]` | `GET` | Streams a poster out of MongoDB. |
+| `/api/events` | `GET` | Published events, plus `builtinIds` so the client knows which `events-data.js` entries the database now owns. Fails soft to an empty list. 60s shared cache. |
+| `/api/events/image/[id]` | `GET` | Streams an event photo out of MongoDB (immutable, cached forever). |
+| `/api/catalog/image/[id]` | `GET` | A banner, logo or roadmap picture uploaded in Programs & Courses (immutable). |
+| `/api/team` | `GET` | Published members in admin order, plus `builtinIds` (which `team-data.js` entries the database owns). Fails soft. 60s shared cache. |
+| `/api/team/photo/[id]` | `GET` | A team photo: WebP, trimmed onto a 700×880 transparent canvas, bottom-anchored. Immutable. |
+| `/api/team/portfolio/[id]` | `GET` | An uploaded portfolio. One part → served directly; several → a small loader page that fetches the parts and writes the page in place. Both **inside a CSP `sandbox`** (opaque origin — it cannot use an admin's session) with a localStorage shim injected first. See the route comment before loosening either. |
+| `/api/team/portfolio/[id]/[part]` | `GET` | One 3.5MB part of a large portfolio (CORS-open so the sandboxed loader can fetch it). |
 
 **Admin — every one guarded by `isAuthenticated(request)`, which returns 401 to an
-unauthenticated caller (verified on all twelve):**
+unauthenticated caller (verified on the original twelve, and on the events and team endpoints 2026-11-28):**
 
 | Endpoint | Methods | Purpose |
 |---|---|---|
@@ -305,6 +392,28 @@ unauthenticated caller (verified on all twelve):**
 | `/api/admin/coding/upload` | `GET POST` | Upload a capture. `?dryRun=1` previews without writing. `maxDuration = 30`. |
 | `/api/admin/coding/overview` | `GET` | KPIs, podium, analytics for a scope + period. |
 | `/api/admin/coding/students` | `GET` | The paged student directory. |
+| `/api/admin/events` | `GET POST` | List (seeds any un-copied built-in events first) / create. |
+| `/api/admin/events/[id]` | `PUT PATCH DELETE` | Edit / publish-toggle / remove (also drops the event's uploaded photos). |
+| `/api/admin/site` | `GET` | Hidden sections, the hero and every selection process (seeds the built-in process first). |
+| `/api/admin/site/sections` | `PUT` | `{ hidden: [sectionKey…] }`. |
+| `/api/admin/site/hero` | `PUT` | The whole Who We Are document (photos via `/api/admin/catalog/images`, `kind: banner`). |
+| `/api/admin/site/processes` | `POST` | Add a process (appended). |
+| `/api/admin/site/processes/[id]` | `PUT PATCH DELETE` | Replace / `show` · `hide` / delete. |
+| `/api/admin/site/processes/order` | `PUT` | Save the rotation order (every process once). |
+| `/api/admin/catalog` | `GET` | Every programme and course + the registration intakes (seeds built-ins first). |
+| `/api/admin/catalog/programs` · `/courses` | `POST` | Add (key derived from the name; appended to the end). |
+| `/api/admin/catalog/programs/[id]` · `/courses/[id]` | `PUT PATCH DELETE` | Edit / quick change (show·hide, programme status) / delete (a course that is a live programme's only course is refused, 409). |
+| `/api/admin/catalog/programs/order` · `/courses/order` | `PUT` | Save the whole order (every record once). |
+| `/api/admin/catalog/images` | `POST` | Upload a picture (`kind` banner \| logo → WebP). Unsaved uploads are swept after 24h. |
+| `/api/admin/catalog/template` | `GET` | The course .xlsx template; `?course=<key>` pre-fills it. |
+| `/api/admin/catalog/import` | `POST` | Parse a filled template → fields for the form (saves nothing). |
+| `/api/admin/team` | `GET POST` | List (seeds any un-copied built-in member first) / add (appended to the end). |
+| `/api/admin/team/[id]` | `PUT PATCH DELETE` | Edit / `publish` · `unpublish` / remove (with its photo and portfolio). |
+| `/api/admin/team/order` | `PUT` | Save the whole order: `{ ids: [...] }`, every member exactly once (409 if the team changed meanwhile). |
+| `/api/admin/team/photo` | `POST` | Upload one photo (trimmed and framed by `sharp`). Unattached uploads are swept after 24h. |
+| `/api/admin/team/portfolio` | `POST` | Start a portfolio upload `{ name, size }` → `{ id, parts }`. |
+| `/api/admin/team/portfolio/[id]` | `PUT` | Upload part `?part=n` (raw bytes, 3.5MB each — under Vercel's 4.5MB request cap). |
+| `/api/admin/events/images` | `POST` | Upload one photo (resized to ≤1600px WebP by `sharp`). Unattached uploads are swept after 24h. |
 
 ---
 
@@ -374,7 +483,7 @@ A leaderboard built from periodic scraper exports. The mental model:
 
 ## 7. Data model
 
-Database `vvitu` (override with `MONGODB_DB`). Six collections:
+Database `vvitu` (override with `MONGODB_DB`). Collections (the selection-results module keeps its own, not listed here):
 
 | Collection | Holds | Key indexes |
 |---|---|---|
@@ -384,8 +493,19 @@ Database `vvitu` (override with `MONGODB_DB`). Six collections:
 | `vvitu_coding_roster` | Identity + batch per program | `uniq_program_roll`, `idx_program_batch` |
 | `vvitu_coding_snapshots` | Immutable captures, rows embedded | `idx_program_current`, `idx_program_captured`, `uniq_program_sha` |
 | `vvitu_coding_audit` | Upload trail | `idx_program_at` |
+| `vvitu_events` | Events (admin-added, or built-ins copied once from `events-data.js`) | `idx_published_date`, `uniq_builtinId` (partial) |
+| `vvitu_event_images` | Event photos as Buffers, one doc per photo | `idx_event_created` |
+| `vvitu_team` | Team members (text, `photo: {src, imageId?}`, `portfolio` path, `order`, `published`, `source`) | `idx_order`, `uniq_builtinId` (partial) |
+| `vvitu_team_photos` | Uploaded team photos as Buffers | `idx_member_created` |
+| `vvitu_team_portfolios` | One doc per uploaded portfolio `{ name, size, parts, complete, memberId }` | `idx_member_created` |
+| `vvitu_team_portfolio_parts` | The portfolio bytes, `{ fileId, n, data }` | `uniq_file_part` |
+| `vvitu_catalog_programs` | Programmes (`key`, card text, `banner`, `icon`, `accent`, `status`, `visible`, `registrationKey`, `courseKeys`, `order`) | `uniq_key`, `idx_order` |
+| `vvitu_catalog_courses` | Courses (syllabus + `card`, `order` = card order; `contest` preserved) | `uniq_key`, `idx_order` |
+| `vvitu_catalog_images` | Uploaded catalogue pictures as Buffers (`attached` once saved into a record) | `idx_attached_created` |
+| `vvitu_selection_processes` | Selection processes (`key`, `name`, `subtitle`, `badge`, `intro`, `visible`, `steps[]`, `order`) | `uniq_key`, `idx_order` |
+| `vvitu_settings` | Small keyed docs — `events-builtins` records which built-ins were seeded, so a deleted one never returns | — |
 
-**Announcement images live in MongoDB as Buffers, not on disk.** Vercel's filesystem is
+**Announcement, event, team and catalogue files live in MongoDB as Buffers, not on disk.** Vercel's filesystem is
 read-only and ephemeral per deploy, so anything uploaded at runtime must go to the
 database to persist and be visible on every instance. Do not "fix" this by writing to
 `public/`.
@@ -394,19 +514,27 @@ database to persist and be visible on every instance. Do not "fix" this by writi
 
 ## 8. House rules — the things to be wary of
 
-### 8.1 Opening or closing an intake is TWO flags
+### 8.1 Opening or closing an intake is ONE switch — the programme's status in the admin
 
-Never one. Both of these must agree:
+Since 2026-11-30 an intake is opened or closed in **Admin → Programs & Courses →
+Programs**, by the programme's status. A programme that is **visible**, linked to a
+registration intake (`registrationKey`) and set to **Registrations Open** is what opens
+that intake — for the card badge, the registration modal, `/api/register/lookup` and the
+`/api/register` write alike. Flow: `intakeStatusFrom()` (lib/catalog-view.js) →
+`getIntakeStatusMap()` (lib/catalog-store.js, 10s cache, cleared on every admin save) →
+`withIntakeStatus()` / `buildIntakeView()` / `validateRegistration(raw, intakes)`
+(lib/registration-schema.js). The page gets the same map as a prop.
 
-1. `open: true|false` on the program in **`lib/registration-schema.js`**
-   → gates the modal, `/api/register/lookup`, and the `/api/register` write (server-side).
-2. `registrationsOpen` / `registrationsClosed` on the matching card in
-   **`components/vvitu/programs-data.js`**
-   → gates the badge and the button on the program card.
+The `open` / `intakeClosed` flags still written on each intake in
+`lib/registration-schema.js` are now only the **fallback**: for an intake no programme
+links to, and when the database can't be read (then everything falls back to closed,
+never to open). Don't use them to open an intake — set the programme's status instead.
 
-Flip one and the UI lies about the other. A closed intake returns **403 with
-`closed: true`**, not a field-validation error — a stale tab deserves the real reason,
-not a list of inputs to "correct" on a form that no longer accepts entries.
+The admin enforces the pairing that used to be manual: "Registrations Open" is refused
+without a registration intake, and anything but "Coming Soon" needs at least one course.
+A closed intake still returns **403 with `closed: true`**, not a field-validation error —
+a stale tab deserves the real reason, not a list of inputs to "correct" on a form that no
+longer accepts entries.
 
 ### 8.2 Form ↔ dashboard parity is mandatory
 

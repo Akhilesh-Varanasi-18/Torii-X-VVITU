@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { getRegistrationsCollection } from '../../../lib/mongodb';
-import { validateRegistration, normalizeRoll, PROGRAM_BY_KEY, ROSTER_ELIGIBILITY } from '../../../lib/registration-schema';
+import { validateRegistration, normalizeRoll, PROGRAM_BY_KEY, ROSTER_ELIGIBILITY, withIntakeStatus } from '../../../lib/registration-schema';
+import { getIntakeStatusMap } from '../../../lib/catalog-store';
 import { prefillFor, ROSTER_RESIDENCE } from '../../../lib/registration-eligibility';
 
 // Registrations must hit the database on every request — never cache or prerender.
@@ -72,7 +73,10 @@ export async function POST(request) {
     //    under another student's name, and cannot register at all for a roll
     //    that is not on the list. The rest of the form is the student's own
     //    answers and is taken from the request.
-    const program = PROGRAM_BY_KEY[typeof payload.programKey === 'string' ? payload.programKey : ''] || null;
+    //    Whether the intake is open comes from Admin → Programs & Courses (the
+    //    programme's status), not from a code flag — see withIntakeStatus.
+    const intakes = await getIntakeStatusMap();
+    const program = withIntakeStatus(PROGRAM_BY_KEY[typeof payload.programKey === 'string' ? payload.programKey : ''] || null, intakes);
     if (program && !program.open) return closedIntakeResponse(program);
     const gated = Boolean(program?.open && program.eligibility === ROSTER_ELIGIBILITY);
     let identity = null;
@@ -126,7 +130,7 @@ export async function POST(request) {
     //    program (and therefore the passout year, code and track) is derived
     //    server-side from the key, so a tampered request can't register itself
     //    into a program it didn't earn.
-    const { values, errors, program: validated } = validateRegistration(candidate);
+    const { values, errors, program: validated } = validateRegistration(candidate, intakes);
     // Second gate: catches a request that named its intake through the legacy
     // `passoutYear` field, which only the validator resolves to a program.
     if (validated && !validated.open) return closedIntakeResponse(validated);

@@ -1,348 +1,30 @@
 'use client'
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import programsData from './programs-data';
+import { CatalogIcon } from './catalog-icons';
 import ProgramDetailModal from './program-detail-modal';
 import { withOrdinalSup } from './ordinal';
 
-// Distinct course items linked to programs with rich highlights
-const coursesList = [
-{
-        id: 'skillup-problem-solving-dsa',
-        programId: 'aiready',
-        title: 'Problem Solving & DSA',
-        category: 'dsa',
-        categoryLabel: 'Core DSA',
-        programName: 'AI Ready Program',
-        programYear: '2nd Year',
-        modulesCount: '10 Modules',
-        accentColor: 'var(--vvitu-secondary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%)',
-        accentBg: 'var(--vvitu-bg-warm-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="5" r="3" />
-                <circle cx="5" cy="19" r="3" />
-                <circle cx="19" cy="19" r="3" />
-                <line x1="12" y1="8" x2="5" y2="16" />
-                <line x1="12" y1="8" x2="19" y2="16" />
-            </svg>
-        ),
-        description: 'One end-to-end track from programming fundamentals through core data structures and algorithms — arrays, strings, searching, sorting, hashing, recursion, stacks, queues, linked lists and trees.',
-        highlights: [
-            'Big-O analysis, hashing, two pointers & sliding window',
-            'Stacks, queues, linked lists & binary tree traversals'
-        ],
-        tags: ['Arrays & Strings', 'Searching & Sorting', 'Hashing & Sets', 'Recursion', 'Linked Lists & Trees'],
-        courseIndex: 0,
-    },
-{
-        id: 'owl-cp-dsa',
-        programId: 'aiready',
-        title: 'Advanced Competitive Programming & DSA',
-        category: 'dsa',
-        categoryLabel: 'Expert CP',
-        programName: 'AI Ready Program',
-        programYear: '2nd Year',
-        modulesCount: '21 Modules',
-        accentColor: 'var(--vvitu-primary)',
-        accentGradient: 'var(--vvitu-gradient-primary)',
-        accentBg: 'var(--vvitu-bg-coral-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <polygon points="12 2 2 7 12 12 22 7 12 2" />
-                <polyline points="2 17 12 22 22 17" />
-                <polyline points="2 12 12 17 22 12" />
-            </svg>
-        ),
-        description: 'Elite competitive programming track covering advanced trees, graphs, Tries, segment trees, DP with bitmasks, and number theory.',
-        highlights: [
-            'Segment Trees, Fenwick Trees & Tries',
-            'String algorithms (KMP, Z-Algo) & Bitmask DP'
-        ],
-        tags: ['Advanced Graphs', 'Segment Trees', 'Tries & Bitmask DP', 'String Algorithms', 'Number Theory'],
-        courseIndex: 1,
-    },
-    // Full Stack Development and Google Flutter sat here. Parked 2026-11-03 at
-    // VVITU's request — see PARKED_COURSES below, and the matching note on the
-    // aiready `courses` array in programs-data.js.
-    {
-        id: 'aiready-ai-engineer',
-        programId: 'aiready',
-        title: 'AI Engineer',
-        category: 'dev',
-        categoryLabel: 'AI Engineering',
-        programName: 'AI Ready Program',
-        programYear: '2nd Year',
-        modulesCount: '16 Modules',
-        accentColor: 'var(--vvitu-primary)',
-        accentGradient: 'var(--vvitu-gradient-primary)',
-        accentBg: 'var(--vvitu-bg-coral-tint)',
-        // Newest course — same palette as the rest, but its corner glow breathes
-        // and the top accent bar sweeps, so the eye lands on it first.
-        featured: true,
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4" y="7" width="16" height="12" rx="2.5" />
-                <path d="M12 7V4M9 3h6" />
-                <circle cx="9" cy="13" r="1.2" />
-                <circle cx="15" cy="13" r="1.2" />
-                <path d="M1.5 11v4M22.5 11v4" />
-            </svg>
-        ),
-        description: 'A 16-module path from how large language models actually work through to shipping agentic, retrieval-grounded AI systems in production.',
-        highlights: [
-            'RAG pipelines grounded in your own data',
-            'Autonomous and multi-agent systems that plan and act'
-        ],
-        tags: ['LLM Foundations', 'Prompt Engineering', 'RAG Systems', 'AI Agents', 'Cloud Deployment'],
-        // 2, not 4: aiready's `courses` array lost Full Stack and Google Flutter,
-        // so AI Engineer moved from fifth position to third. Put this back to 4
-        // when those two are restored.
-        courseIndex: 2,
-    },
-    // Moon Coder's ServiceNow and Data Analytics cards used to sit here. The
-    // intake went back to Coming Soon on 2026-10-30, so they moved down into
-    // PARKED_COURSES with the rest of the not-on-offer cards — see the note
-    // there for how to bring them back. Everything left in this list is an
-    // AI Ready course, which is the only programme currently on offer.
-];
-
-// -------------------------------------------------------------------------
-// Parked course cards.
+// The cards come from the catalogue (Admin → Programs & Courses → Courses):
+// `cards` in the shape below (toSiteCourseCard in lib/catalog-view.js), shown
+// ones only, in admin order. The hard-coded list that used to live here — and
+// the commented-out PARKED_COURSES — moved to courses-data.js, which seeds the
+// catalogue and is its fallback.
 //
-// AI Ready Engineers is the only intake VVITU is running, so the cards above
-// are all AI Ready ones. These are the cards for courses that are not on offer
-// — kept whole so restoring one is a matter of moving it back into
-// `coursesList` and checking its `courseIndex` still matches its position in
-// that program's `courses` array in programs-data.js (the card opens the
-// syllabus modal at that index).
-// -------------------------------------------------------------------------
-/*
-const PARKED_COURSES = [
-// --- AI Ready: Full Stack & Google Flutter (parked 2026-11-03) ----------
-// Their courseIndex values below are the OLD ones (2 and 3), correct for when
-// aiready's `courses` array still held them. Restoring these two means
-// uncommenting COURSE_FULL_STACK / COURSE_GOOGLE_FLUTTER in that array as
-// well — at which point 2 and 3 are right again and the AI Engineer card goes
-// back from 2 to 4.
-{
-        id: 'aiready-fullstack',
-        programId: 'aiready',
-        title: 'Full Stack Development',
-        category: 'dev',
-        categoryLabel: 'Full Stack',
-        programName: 'AI Ready Program',
-        programYear: '2nd Year',
-        modulesCount: '7 Modules',
-        accentColor: 'var(--vvitu-primary)',
-        accentGradient: 'var(--vvitu-gradient-primary)',
-        accentBg: 'var(--vvitu-bg-coral-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="16 18 22 12 16 6" />
-                <polyline points="8 6 2 12 8 18" />
-                <line x1="14" y1="4" x2="10" y2="20" />
-            </svg>
-        ),
-        description: 'End-to-end modern web engineering with HTML5, CSS3, JavaScript, React.js, Node.js, Express and MongoDB.',
-        highlights: [
-            'Full-stack MERN with JWT authentication',
-            'JWT security, Docker & CI/CD deployments'
-        ],
-        tags: ['React.js', 'Node.js & Express', 'MongoDB Atlas', 'REST APIs', 'Docker CI/CD'],
-        courseIndex: 2,
-    },
-{
-        id: 'aiready-flutter',
-        programId: 'aiready',
-        title: 'Google Flutter',
-        category: 'dev',
-        categoryLabel: 'Mobile App',
-        programName: 'AI Ready Program',
-        programYear: '2nd Year',
-        modulesCount: '6 Modules',
-        accentColor: 'var(--vvitu-secondary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%)',
-        accentBg: 'var(--vvitu-bg-warm-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
-                <line x1="12" y1="18" x2="12.01" y2="18" />
-            </svg>
-        ),
-        description: 'Cross-platform mobile app development with Dart, Material Design, Provider state management and Firebase.',
-        highlights: [
-            'Android & iOS apps from single Dart codebase',
-            'Play Store & App Store production publishing'
-        ],
-        tags: ['Dart OOP', 'Flutter SDK', 'Provider', 'Firebase Auth', 'Play & App Store'],
-        courseIndex: 3,
-    },
-// --- Moon Coder (parked 2026-10-30, intake back to Coming Soon) ----------
-// Both cards are whole and their courseIndex values are already correct for
-// mooncoder's `courses` array in programs-data.js, which was not touched — so
-// restoring them is a straight move back into `coursesList`, no renumbering.
-{
-        // Now a MOON CODER course, not an AI Ready one, and AI-free: see the
-        // note on COURSE_SERVICENOW in programs-data.js for what was removed.
-        // `courseIndex` is its position in mooncoder's `courses` array.
-        id: 'moon-servicenow',
-        programId: 'mooncoder',
-        title: 'ServiceNow Platform Engineering',
-        category: 'cloud',
-        categoryLabel: 'Platform Eng',
-        programName: 'Moon Coder',
-        programYear: 'Hostelers',
-        modulesCount: '12 Modules',
-        accentColor: 'var(--vvitu-primary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-secondary) 0%, var(--vvitu-primary) 100%)',
-        accentBg: 'var(--vvitu-bg-coral-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
-        ),
-        description: 'Enterprise IT automation, GlideRecord scripting, Flow Designer, IntegrationHub, and CSA / CAD certification prep.',
-        highlights: [
-            'GlideRecord & client-server script includes',
-            'CSA & CAD certification checkpoint prep'
-        ],
-        // 'Now Assist AI' replaced with Performance Analytics — the AI module is
-        // gone from the syllabus, so the tag cannot advertise it.
-        tags: ['Now Platform', 'GlideRecord & Glide APIs', 'Flow Designer', 'IntegrationHub', 'CSA & CAD Prep'],
-        courseIndex: 2,
-    },
-{
-        // Moon Coder's fourth track. VVITU has not supplied the module
-        // breakdown yet — see COURSE_DATA_ANALYTICS in programs-data.js, whose
-        // `modules` is an empty array on purpose. The card says "Syllabus coming
-        // soon" rather than inventing a count.
-        id: 'moon-data-analytics',
-        programId: 'mooncoder',
-        title: 'Data Analytics',
-        category: 'data',
-        categoryLabel: 'Data',
-        programName: 'Moon Coder',
-        programYear: 'Hostelers',
-        modulesCount: '25 Modules',
-        accentColor: 'var(--vvitu-secondary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%)',
-        accentBg: 'var(--vvitu-bg-warm-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 3v18h18" />
-                <path d="M7 15l3.5-4 3 3L20 7" />
-                <circle cx="7" cy="15" r="1.2" />
-                <circle cx="20" cy="7" r="1.2" />
-            </svg>
-        ),
-        description: 'Excel, Power BI and Tableau end to end — cleaning and modelling data, DAX, interactive reports, dashboards and published stories.',
-        highlights: [
-            'Three tools: Excel, Power BI and Tableau',
-            'Two capstone dashboard projects'
-        ],
-        tags: ['Excel & Power Query', 'Power Pivot', 'Power BI & DAX', 'Tableau', 'Dashboards'],
-        courseIndex: 3,
-    },
-{
-        id: 'aiready-cloud-devops',
-        programId: 'aiready',
-        title: 'AWS Cloud and Devops + AI Integration',
-        category: 'cloud',
-        categoryLabel: 'Cloud & DevOps',
-        programName: 'AI Ready Program',
-        programYear: '3rd Year',
-        modulesCount: '5 Modules',
-        accentColor: 'var(--vvitu-tertiary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-secondary) 0%, var(--vvitu-tertiary) 100%)',
-        accentBg: 'var(--vvitu-bg-warm-offwhite)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
-            </svg>
-        ),
-        description: 'Hands-on enterprise cloud training covering Networking, Linux, AWS Services, Docker, Kubernetes EKS, Terraform, and Amazon Bedrock.',
-        highlights: [
-            'Kubernetes (EKS), Terraform & CI/CD automation',
-            'GenAI on AWS (Bedrock, AgentCore, Q Developer)'
-        ],
-        tags: ['AWS Core (EC2/S3/VPC)', 'Docker & EKS', 'Terraform IaC', 'Amazon Bedrock AI', 'AWS Cert Prep'],
-        courseIndex: 2,
-    },
-{
-        id: 'bamboo-c',
-        programId: 'bamboo',
-        title: 'C Programming & Logic Building',
-        category: 'core',
-        categoryLabel: 'Foundation',
-        programName: 'Bamboo Coder',
-        programYear: '1st Year',
-        modulesCount: '9 Modules',
-        accentColor: 'var(--vvitu-primary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-secondary) 0%, var(--vvitu-primary) 100%)',
-        accentBg: 'var(--vvitu-bg-coral-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="4" y="4" width="16" height="16" rx="2" />
-                <rect x="9" y="9" width="6" height="6" />
-                <line x1="9" y1="1" x2="9" y2="4" />
-                <line x1="15" y1="1" x2="15" y2="4" />
-                <line x1="9" y1="20" x2="9" y2="23" />
-                <line x1="15" y1="20" x2="15" y2="23" />
-                <line x1="20" y1="9" x2="23" y2="9" />
-                <line x1="20" y1="14" x2="23" y2="14" />
-                <line x1="1" y1="9" x2="4" y2="9" />
-                <line x1="1" y1="14" x2="4" y2="14" />
-            </svg>
-        ),
-        description: 'Master computer science fundamentals, memory models, pointer arithmetic, 2D arrays, strings, pointers and structures.',
-        highlights: [
-            'Pointer arithmetic & dynamic memory management',
-            'Searching, sorting & matrix problem solving'
-        ],
-        tags: ['C Fundamentals', 'Pointer Arithmetic', 'Dynamic Memory', 'Structures', 'Modular Design'],
-        courseIndex: 0,
-    },
-{
-        id: 'moon-dsa-ready',
-        programId: 'mooncoder',
-        title: 'Core Problem Solving & DSA Readiness',
-        category: 'dsa',
-        categoryLabel: 'DSA Ready',
-        programName: 'Moon Coder',
-        programYear: 'Exclusive 2029 Passouts',
-        modulesCount: '15 Modules',
-        accentColor: 'var(--vvitu-secondary)',
-        accentGradient: 'linear-gradient(135deg, var(--vvitu-tertiary) 0%, var(--vvitu-secondary) 100%)',
-        accentBg: 'var(--vvitu-bg-warm-tint)',
-        icon: (
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-            </svg>
-        ),
-        description: 'Structured 15-module problem-solving curriculum from fundamentals through arrays, strings, recursion, hashing, and backtracking.',
-        highlights: [
-            'Array math, matrices & palindrome patterns',
-            'Recursion state trees & basic backtracking'
-        ],
-        tags: ['Array Math', 'Strings & Palindromes', 'Recursion Stacks', 'HashMaps & HashSets', 'Backtracking'],
-        courseIndex: 0,
-    }
-];
-*/
-
+// A card opens the syllabus of ITS OWN course (by key) inside its programme's
+// modal. It used to open "position N of the programme's course list", which
+// opened the wrong syllabus whenever that list changed.
 
 // How many cards to reveal before "View More" kicks in, per viewport.
 // Desktop shows everything (no collapse); mobile/tablet collapse with a
 // fixed-height internal scroller.
-const getLayout = (width) => {
-    if (width <= 767) return { count: 3, collapsible: true };   // mobile: 1 col × 3
-    if (width <= 1199) return { count: 4, collapsible: true };  // tablet: 2 cols × 2 rows
-    return { count: coursesList.length, collapsible: false };   // desktop: show all
+const getLayout = (width, total) => {
+    if (width <= 767) return { count: 3, collapsible: total > 3 };   // mobile: 1 col × 3
+    if (width <= 1199) return { count: 4, collapsible: total > 4 };  // tablet: 2 cols × 2 rows
+    return { count: total, collapsible: false };                     // desktop: show all
 };
 
-const Courses = () => {
+const Courses = ({ cards = [], programs = [], coursesByKey = {} }) => {
+    const coursesList = cards;
     const [selectedProgram, setSelectedProgram] = useState(null);
     const [modalCourseIndex, setModalCourseIndex] = useState(0);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -362,7 +44,7 @@ const Courses = () => {
     // Track viewport → decide how many cards show before collapsing.
     useEffect(() => {
         const apply = () => {
-            const { count, collapsible: c } = getLayout(window.innerWidth);
+            const { count, collapsible: c } = getLayout(window.innerWidth, coursesList.length);
             setVisibleCount(count);
             setCollapsible(c);
             if (!c) setExpanded(false); // desktop is always fully expanded
@@ -370,7 +52,7 @@ const Courses = () => {
         apply();
         window.addEventListener('resize', apply);
         return () => window.removeEventListener('resize', apply);
-    }, []);
+    }, [coursesList.length]);
 
     // Measure the exact pixel height of the first `visibleCount` cards. The grid
     // locks to this height so "View More" scrolls the remaining cards inside it
@@ -420,13 +102,35 @@ const Courses = () => {
 
     const remaining = coursesList.length - visibleCount;
 
+    // Open this card's syllabus inside its programme's modal (so the other
+    // courses of the programme are one tab away). If the course is not in that
+    // programme — or the card names no programme — the modal shows the course
+    // on its own under the card's programme label.
     const handleOpenSyllabus = (course) => {
-        const foundProgram = programsData.find(p => p.id === course.programId);
-        if (foundProgram) {
-            setSelectedProgram(foundProgram);
-            setModalCourseIndex(course.courseIndex);
+        const program = programs.find((p) => p.id === course.programId);
+        const index = program ? program.courses.findIndex((c) => c.id === course.id) : -1;
+        if (program && index >= 0) {
+            setSelectedProgram(program);
+            setModalCourseIndex(index);
             setIsModalOpen(true);
+            return;
         }
+        const syllabus = coursesByKey[course.id];
+        if (!syllabus) return;
+        setSelectedProgram({
+            ...(program || {}),
+            id: program?.id || course.id,
+            name: program?.name || course.programName || course.title,
+            year: program?.year || course.programYear || '',
+            badge: program?.badge || course.categoryLabel,
+            themeColor: program?.themeColor || course.accentColor,
+            accentBg: program?.accentBg || course.accentBg,
+            headerIcon: program?.headerIcon || course.icon,
+            whatWeOffer: false,
+            courses: [syllabus],
+        });
+        setModalCourseIndex(0);
+        setIsModalOpen(true);
     };
 
     const handleCloseModal = () => {
@@ -494,7 +198,7 @@ const Courses = () => {
                                         className="vvitu-course-icon-wrapper"
                                         style={{ background: course.accentGradient }}
                                     >
-                                        {course.icon}
+                                        <CatalogIcon icon={course.icon} size={28} strokeWidth={2.2} />
                                     </div>
                                     <div className="vvitu-course-head-text">
                                         <span className="vvitu-course-program-link">
@@ -509,7 +213,7 @@ const Courses = () => {
                                 <p className="vvitu-course-desc">{course.description}</p>
 
                                 {/* Highlights */}
-                                {course.highlights && (
+                                {course.highlights?.length > 0 && (
                                     <ul className="vvitu-course-highlights-list">
                                         {course.highlights.map((item, hIdx) => (
                                             <li key={hIdx}>

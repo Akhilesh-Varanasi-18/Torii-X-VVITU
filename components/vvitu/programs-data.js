@@ -2141,3 +2141,10 @@ const programsData = [
 ];
 
 export default programsData;
+
+// Syllabi that are not inside any programme right now — AWS Cloud & DevOps was
+// taken off AI Ready, and Moon Coder's DSA Readiness course (with its Contest
+// Upsolving timeline) was replaced by the four industry tracks. Exported so the
+// catalogue still copies them into the admin (as hidden courses) and nothing
+// written here is lost — see lib/catalog-view.js.
+export const UNLISTED_COURSES = [COURSE_AWS_CLOUD_DEVOPS, COURSE_MOON_DSA_MASTERY];

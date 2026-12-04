@@ -1,7 +1,17 @@
 'use client'
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import teamData from './team-data';
+import defaultTeam, { builtInTeam, withAccents } from './team-data';
+
+// The team to show, in order: everyone from the database (Admin → Team) plus
+// any built-in member (team-data.js) not yet copied into it. `builtinIds` are
+// the built-in members the database already owns, so an edit, hide, delete or
+// reorder made in the admin is never overridden by the built-in file.
+function mergeTeam(fromDb, builtinIds = []) {
+    const db = (fromDb || []).filter((m) => m && m.id && m.name && m.photo);
+    const owned = new Set([...builtinIds, ...db.map((m) => m.id)]);
+    return withAccents([...db, ...builtInTeam.filter((m) => !owned.has(m.id))]);
+}
 
 // Renders a role string in the uppercase pill while preserving the exact casing
 // of specific brand terms (e.g. "DevOps") that must not be flattened to all-caps.
@@ -43,8 +53,38 @@ function RoleText({ role }) {
     );
 }
 
+// The spotlight opens on this member (by id), then continues in the admin's
+// order. VVITU sets none, so it opens on the first member in Admin → Team.
+const FIRST_MEMBER_ID = null;
+const firstIndexIn = (list) => Math.max(0, list.findIndex((m) => m.id === FIRST_MEMBER_ID));
+
+// VVITU-only: NGI always has its built-in team to fall back on, so its
+// spotlight never renders empty. VVITU's built-in list is empty (team-data.js),
+// so until a member is added in Admin → Team this card stands in — keeping the
+// "Our Team" nav and footer links pointing at something.
+function TeamEmpty() {
+    return (
+        <div className="vvitu-team-empty">
+            <span className="vvitu-team-empty-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="9" cy="8" r="3.2" />
+                    <path d="M3.5 19.5c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" />
+                    <circle cx="17" cy="9" r="2.4" />
+                    <path d="M15.6 14.2c2.3-.3 4.3 1.1 4.9 4.3" />
+                </svg>
+            </span>
+            <h3>Our team is coming together</h3>
+            <p>Meet the trainers and mentors behind the VVITU programs here soon.</p>
+        </div>
+    );
+}
+
 const Team = () => {
-    const [currentIndex, setCurrentIndex] = useState(0);
+    const [teamData, setTeamData] = useState(defaultTeam);
+    // "still asking /api/team" (hold the space) vs "asked, and there is no one"
+    // (empty state). Starts settled when there is a built-in team to show.
+    const [loaded, setLoaded] = useState(defaultTeam.length > 0);
+    const [currentIndex, setCurrentIndex] = useState(() => firstIndexIn(defaultTeam));
     const [direction, setDirection] = useState(1);
     const [isPaused, setIsPaused] = useState(false);
     const [isOpeningPortfolio, setIsOpeningPortfolio] = useState(false);
@@ -65,9 +105,10 @@ const Team = () => {
 
     // Members whose portfolio isn't ready yet show a gentle "coming soon" toast that
     // auto-fades, instead of a dead link. Keyed by member id so switching cards clears it.
-    const showComingSoon = (e, member) => {
+    // `what` is the link that isn't ready yet ("Portfolio" or "LinkedIn profile").
+    const showComingSoon = (e, member, what = 'Portfolio') => {
         e.preventDefault();
-        setComingSoonMember(member.id);
+        setComingSoonMember({ id: member.id, what });
     };
 
     // Auto-dismiss the coming-soon toast after a short beat.
@@ -92,38 +133,93 @@ const Team = () => {
         };
     }, []);
 
-    const activeMember = teamData[currentIndex];
+    // Load the team managed in Admin → Team. Keep whoever is on screen selected
+    // (by id), so a reordered or updated list never jumps to another person.
+    const listRef = useRef(teamData);
+    const indexRef = useRef(currentIndex);
+    listRef.current = teamData;
+    indexRef.current = currentIndex;
+    useEffect(() => {
+        let cancelled = false;
+        fetch('/api/team')
+            .then((res) => (res.ok ? res.json() : null))
+            .then((json) => {
+                if (cancelled || !json?.success) return;
+                const merged = mergeTeam(json.members, json.builtinIds);
+                if (!merged.length) return;
+                const currentId = listRef.current[indexRef.current]?.id;
+                const at = merged.findIndex((m) => m.id === currentId);
+                setTeamData(merged);
+                setCurrentIndex(at >= 0 ? at : firstIndexIn(merged));
+            })
+            .catch(() => { /* the built-in team still shows */ })
+            .finally(() => { if (!cancelled) setLoaded(true); });
+        return () => { cancelled = true; };
+    }, []);
+
+    const n = teamData.length;
+    const activeMember = teamData[Math.min(currentIndex, n - 1)];
     // PDFs are treated as downloads by mobile Chrome, and a download fired from our
     // delayed JS navigation gets blocked ("blocked by Chrome"). So PDFs open natively
     // in a new tab (a real user gesture); HTML keeps the smooth same-tab transition.
-    const portfolioIsPdf = /\.pdf(\?|#|$)/i.test(activeMember.portfolio || '');
+    const portfolioIsPdf = /\.pdf(\?|#|$)/i.test(activeMember?.portfolio || '');
 
     const goToNext = useCallback(() => {
+        if (teamData.length < 2) return;
         setDirection(1);
         setCurrentIndex((prev) => (prev + 1) % teamData.length);
-    }, []);
+    }, [teamData.length]);
 
     const goToPrev = useCallback(() => {
+        if (teamData.length < 2) return;
         setDirection(-1);
         setCurrentIndex((prev) => (prev - 1 + teamData.length) % teamData.length);
-    }, []);
+    }, [teamData.length]);
+
+    // With 15 members the avatar pills sit in one horizontally scrolling row.
+    // Keep the active pill in view as the carousel advances. This scrolls the
+    // row itself only, never the page.
+    const avatarsNavRef = useRef(null);
+    useEffect(() => {
+        const nav = avatarsNavRef.current;
+        const pill = nav?.children[currentIndex];
+        if (!nav || !pill) return;
+        // Measure against the row itself (offsetLeft would be relative to the card).
+        const pillLeft = pill.getBoundingClientRect().left - nav.getBoundingClientRect().left + nav.scrollLeft;
+        const target = pillLeft - (nav.clientWidth - pill.offsetWidth) / 2;
+        nav.scrollTo({ left: Math.max(0, target), behavior: reduceMotion ? 'auto' : 'smooth' });
+    }, [currentIndex, reduceMotion]);
 
     const selectMember = (index) => {
         setDirection(index > currentIndex ? 1 : -1);
         setCurrentIndex(index);
     };
 
-    // Auto-advance every 5 seconds if not paused
+    // Only auto-advance while the team section is on screen. Otherwise the
+    // spotlight would keep rotating while the visitor is still higher up the
+    // page, and they would arrive part-way through the team instead of at the
+    // first member.
+    const sectionRef = useRef(null);
+    const [inView, setInView] = useState(false);
     useEffect(() => {
-        if (isPaused) return undefined;
+        const el = sectionRef.current;
+        if (!el || typeof IntersectionObserver === 'undefined') { setInView(true); return undefined; }
+        const io = new IntersectionObserver(([entry]) => setInView(entry.isIntersecting), { threshold: 0.35 });
+        io.observe(el);
+        return () => io.disconnect();
+    }, []);
+
+    // Auto-advance every 5 seconds while visible and not paused
+    useEffect(() => {
+        if (isPaused || !inView || n < 2) return undefined;
         const timer = setInterval(() => {
             goToNext();
         }, 5000);
         return () => clearInterval(timer);
-    }, [isPaused, goToNext]);
+    }, [isPaused, inView, n, goToNext]);
 
     return (
-        <section id="team" className="vvitu-team">
+        <section id="team" className="vvitu-team" ref={sectionRef}>
             <div className="vvitu-team-container">
                 {/* Section Title */}
                 <div className="vvitu-section-title" data-sal="slide-up" data-sal-delay="100" data-sal-duration="800">
@@ -134,7 +230,10 @@ const Team = () => {
                     </p>
                 </div>
 
-                {/* Main Spotlight Showcase */}
+                {!activeMember ? (
+                    loaded ? <TeamEmpty /> : <div className="vvitu-team-pending" aria-hidden="true" />
+                ) : (
+                /* Main Spotlight Showcase */
                 <div 
                     className="vvitu-team-spotlight-wrapper"
                     onMouseEnter={() => setIsPaused(true)}
@@ -188,7 +287,7 @@ const Team = () => {
                                     ‹
                                 </button>
                                 <span className="vvitu-team-counter">
-                                    0{currentIndex + 1} <small>/ 0{teamData.length}</small>
+                                    {String(currentIndex + 1).padStart(2, '0')} <small>/ {String(teamData.length).padStart(2, '0')}</small>
                                 </span>
                                 <button
                                     type="button"
@@ -224,13 +323,18 @@ const Team = () => {
                                         </div>
 
                                         <div className="vvitu-team-links">
-                                            {activeMember.linkedin && (
+                                            {/* Shown for every member. Without a URL yet, it shows the
+                                                "coming soon" toast instead of a dead link. */}
+                                            {(
                                                 <a
-                                                    href={activeMember.linkedin}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
+                                                    href={activeMember.linkedin || '#'}
+                                                    {...(activeMember.linkedin
+                                                        ? { target: '_blank', rel: 'noopener noreferrer' }
+                                                        : { onClick: (e) => showComingSoon(e, activeMember, 'LinkedIn profile') })}
                                                     className="vvitu-team-linkedin-btn"
-                                                    aria-label={`Connect with ${activeMember.name} on LinkedIn`}
+                                                    aria-label={activeMember.linkedin
+                                                        ? `Connect with ${activeMember.name} on LinkedIn`
+                                                        : `${activeMember.name}'s LinkedIn profile — coming soon`}
                                                     title={`${activeMember.name} on LinkedIn`}
                                                 >
                                                     <svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true">
@@ -269,7 +373,7 @@ const Team = () => {
                                         </div>
 
                                         <AnimatePresence>
-                                            {comingSoonMember === activeMember.id && (
+                                            {comingSoonMember?.id === activeMember.id && (
                                                 <motion.div
                                                     className="vvitu-team-comingsoon-toast"
                                                     role="status"
@@ -283,7 +387,7 @@ const Team = () => {
                                                         <circle cx="12" cy="12" r="9" />
                                                         <path d="M12 7v5l3 2" />
                                                     </svg>
-                                                    <span>Portfolio will be updated soon</span>
+                                                    <span>{comingSoonMember.what} will be updated soon</span>
                                                 </motion.div>
                                             )}
                                         </AnimatePresence>
@@ -315,7 +419,7 @@ const Team = () => {
                                     </div>
 
                                     {/* Skills / Tech Tags */}
-                                    {activeMember.tags && (
+                                    {activeMember.tags?.length > 0 && (
                                         <div className="vvitu-team-tags-row">
                                             {activeMember.tags.map((tag, tIdx) => (
                                                 <span key={tIdx} className="vvitu-team-tag-pill">
@@ -330,7 +434,7 @@ const Team = () => {
                             {/* BOTTOM CONTROLS & AVATAR THUMBNAIL SELECTOR */}
                             <div className="vvitu-team-bottom-controls">
                                 {/* Thumbnail Avatars */}
-                                <div className="vvitu-team-avatars-nav" role="tablist" aria-label="Team members">
+                                <div className="vvitu-team-avatars-nav" role="tablist" aria-label="Team members" ref={avatarsNavRef}>
                                     {teamData.map((member, idx) => (
                                         <button
                                             key={member.id}
@@ -358,6 +462,7 @@ const Team = () => {
                         </div>
                     </div>
                 </div>
+                )}
             </div>
 
             {isOpeningPortfolio && (

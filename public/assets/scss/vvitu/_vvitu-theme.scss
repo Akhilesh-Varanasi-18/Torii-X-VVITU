@@ -39,6 +39,8 @@
   --vvitu-border:              #E2E8F0;
   --vvitu-border-bootstrap:    #DEE2E6;
   --vvitu-border-dark:         #1E293B;
+  --vvitu-border-strong:       #CBD5E1; // Slate 300 — idle carousel dots (events)
+  --vvitu-border-coral:        #FBE3D6; // warm hairline on coral-tint panels (events detail)
 
   // ── Glass (frosted surfaces) ──
   // Translucent by nature, so these are the one place rgba() belongs — a solid
@@ -72,6 +74,7 @@
   --vvitu-warning-strong:      #8A5A10;                  // amber text on --vvitu-bg-warm-tint
   --vvitu-star:                #F5B301;                  // interview rating stars, lit
   --vvitu-info:                #0EA5E9;
+  --vvitu-info-strong:         #0369A1;                  // info text on its tint (admin events notes)
 
   // ── WhatsApp ──
   --vvitu-whatsapp:            #25D366;
